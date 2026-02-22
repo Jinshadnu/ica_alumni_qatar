@@ -1,0 +1,44 @@
+class AppRoutes {
+  static const String authChoice = '/auth-choice';
+  static const String login = '/login';
+  static const String register = '/register';
+  static const String createAccount = '/create-account';
+  static const String seedDatabase = '/seed-database';
+  static const String dashboard = '/dashboard';
+  static const String batches = '/batches';
+  static const String batchMembers = '/batch-members';
+  static const String addService = '/add-service';
+  static const String members = '/members';
+  static const String memberDetails = '/member-details';
+  static const String search = '/search';
+
+  static const String upcomingEvents = '/upcoming-events';
+  static const String addEvent = '/add-event';
+  static const String addMedia = '/add-media';
+  static const String media = '/media';
+  static const String batchChat = '/batch-chat';
+  static const String privilegeCard = '/privilege-card';
+  static const String privilegedCompanies = '/privileged-companies';
+  static const String gallery = '/gallery';
+  static const String committeeMembers = '/committee-members';
+  static const String stayConnected = '/stay-connected';
+  static const String dataCorrectionRequest = '/data-correction-request';
+  static const String excom = '/excom';
+  static const String addExcomMember = '/add-excom-member';
+  static const String souq = '/souq';
+  static const String souqDetails = '/souq-details';
+  static const String addSouqItem = '/add-souq-item';
+  static const String services = '/services';
+  static const String profile = '/profile';
+  static const String notifications = '/notifications';
+  static const String settings = '/settings';
+  static const String addPrivilege = '/add-privilege';
+  static const String forms = '/forms';
+  static const String addForm = '/add-form';
+  static const String forgotPassword = '/forgot-password';
+  static const String securityPin = '/security-pin';
+  static const String career = '/career';
+  static const String addJobVacancy = '/add-job-vacancy';
+  static const String onboarding = '/onboarding';
+  static const String help = '/help';
+}

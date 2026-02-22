@@ -1,0 +1,374 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function _mbKey(doc) {
+      return ('mainBatchKey' in doc.data) ? doc.data.mainBatchKey : null;
+    }
+
+    function _mbType(doc) {
+      return ('mainBatchType' in doc.data) ? doc.data.mainBatchType : null;
+    }
+
+    function _mbYear(doc) {
+      return ('mainBatchYear' in doc.data) ? doc.data.mainBatchYear : null;
+    }
+
+    function _has(data, field) {
+      return field in data;
+    }
+
+    function _validYearField(data, field) {
+      return !_has(data, field)
+        || data[field] is int
+        || (data[field] is string && data[field].matches('^[0-9]{4}$'));
+    }
+
+    function _validOptionalString(data, field, maxLen) {
+      return !_has(data, field)
+        || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function _validLeavingYear(data) {
+      // Stored as string in the app.
+      return !_has(data, 'leavingYear')
+        || (data.leavingYear is string && data.leavingYear.size() <= 4)
+        || data.leavingYear is int;
+    }
+
+    function _validLastClassAttended(data) {
+      return !_has(data, 'lastClassAttended')
+        || (data.lastClassAttended is string
+          && (
+            data.lastClassAttended in ['SSLC', 'Plus Two', 'College', 'Others']
+            || data.lastClassAttended.matches('^ *SSLC *$')
+            || data.lastClassAttended.matches('^ *Plus Two *$')
+            || data.lastClassAttended.matches('^ *College *$')
+            || data.lastClassAttended.matches('^ *Others *$')
+          ));
+    }
+
+    function _validMainBatch(data) {
+      let hasType = _has(data, 'mainBatchType');
+      let hasYear = _has(data, 'mainBatchYear');
+      let hasKey = _has(data, 'mainBatchKey');
+
+      // Valid when:
+      // - none of the fields are present (legacy / incomplete profiles)
+      // - OR legacy partial fields exist (older profiles)
+      // - OR all three are present AND consistent
+      return (
+          (!hasType && !hasYear && !hasKey)
+        || (
+          // Legacy: only key is present
+          !hasType
+          && !hasYear
+          && hasKey
+          && data.mainBatchKey is string
+          && data.mainBatchKey.matches('^.+_[0-9]{4}$')
+        )
+        || (
+          // Legacy: type/year without key (allow but validate types)
+          hasType
+          && hasYear
+          && !hasKey
+          && data.mainBatchType is string
+          && (data.mainBatchYear is int
+              || (data.mainBatchYear is string
+                  && data.mainBatchYear.matches('^[0-9]{4}$')))
+        )
+        || (
+          // Legacy: type + key without year (allow but ensure key format is consistent)
+          hasType
+          && !hasYear
+          && hasKey
+          && data.mainBatchType is string
+          && data.mainBatchKey is string
+          && data.mainBatchKey.matches('^' + data.mainBatchType + '_[0-9]{4}$')
+        )
+        || (
+          // Legacy: year + key without type (allow but validate year/key shapes)
+          !hasType
+          && hasYear
+          && hasKey
+          && (data.mainBatchYear is int
+              || (data.mainBatchYear is string
+                  && data.mainBatchYear.matches('^[0-9]{4}$')))
+          && data.mainBatchKey is string
+          && data.mainBatchKey.matches('^.+_[0-9]{4}$')
+        )
+        || (
+          hasType
+          && hasYear
+          && hasKey
+          && data.mainBatchType is string
+          && (data.mainBatchYear is int
+              || (data.mainBatchYear is string
+                  && data.mainBatchYear.matches('^[0-9]{4}$')))
+          && data.mainBatchKey is string
+          // Firestore Rules don't support toString() reliably.
+          // Enforce key format: "<type>_<4-digit year>".
+          && data.mainBatchKey.matches('^' + data.mainBatchType + '_[0-9]{4}$')
+        )
+      );
+    }
+
+    function _validUserEducationAndBatchFields(data) {
+      return _validYearField(data, 'sslcYear')
+        && _validYearField(data, 'plusTwoYear')
+        && _validYearField(data, 'collegeYear')
+        && _validOptionalString(data, 'batchName', 100)
+        && _validLastClassAttended(data)
+        && _validLeavingYear(data)
+        && _validMainBatch(data);
+    }
+
+    function isOwner() {
+      return signedIn() && resource.data.createdBy == request.auth.uid;
+    }
+
+    // User profiles
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && _validUserEducationAndBatchFields(request.resource.data);
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && _validUserEducationAndBatchFields(request.resource.data)
+        && (_mbKey(resource) == null
+          || _mbKey(resource) == (('mainBatchKey' in request.resource.data) ? request.resource.data.mainBatchKey : null))
+        && (_mbType(resource) == null
+          || _mbType(resource) == (('mainBatchType' in request.resource.data) ? request.resource.data.mainBatchType : null))
+        && (_mbYear(resource) == null
+          || _mbYear(resource) == (('mainBatchYear' in request.resource.data) ? request.resource.data.mainBatchYear : null));
+
+      allow delete: if signedIn() && request.auth.uid == uid;
+
+      match /security_logs/{logId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // Batch chats
+    // Firestore structure:
+    // - batch_chats/{mainBatchKey}
+    // - batch_chats/{mainBatchKey}/messages/{messageId}
+    match /batch_chats/{batchKey} {
+      allow read: if signedIn();
+      allow create, update, delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn();
+
+        allow create: if signedIn()
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.keys().hasOnly(['text', 'createdBy', 'createdByName', 'createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.createdByName is string
+          && request.resource.data.createdByName.size() > 0
+          && request.resource.data.createdByName.size() <= 100
+          && request.resource.data.createdAt is timestamp;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Username -> uid/email mapping for username login
+    match /usernames/{username} {
+      // Username login happens before auth, so allow reading a single doc.
+      // Prevent enumeration by denying list queries.
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if signedIn() && request.resource.data.uid == request.auth.uid;
+    }
+
+    // Batches
+    match /batches/{batchId} {
+      allow read: if signedIn();
+      
+      allow create: if signedIn()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.year is int
+        && request.resource.data.year >= 1986
+        && request.resource.data.year <= 2030
+        && request.resource.data.educationType is string
+        && request.resource.data.educationType.size() > 0
+        && request.resource.data.createdBy == request.auth.uid;
+      
+      allow update, delete: if isOwner();
+    }
+
+    // Events
+    match /events/{eventId} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update, delete: if isOwner();
+    }
+
+    // Excom (Years + Members)
+    match /excom/{yearRange} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.yearRange is string
+        && request.resource.data.yearRange.size() > 0
+        && request.resource.data.yearStart is int
+        && request.resource.data.yearEnd is int
+        && request.resource.data.createdBy == request.auth.uid;
+
+      allow update, delete: if isOwner();
+
+      match /members/{memberId} {
+        allow read: if signedIn();
+
+        allow create: if signedIn()
+          && request.resource.data.yearRange == yearRange
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.designation is string
+          && request.resource.data.designation.size() > 0
+          && request.resource.data.duties is string
+          && request.resource.data.duties.size() > 0
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.status is string;
+
+        allow update, delete: if isOwner();
+      }
+    }
+
+    // Services
+    match /services/{serviceId} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update, delete: if isOwner();
+    }
+
+    // Forms
+    match /forms/{formId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.eventName is string
+        && request.resource.data.eventName.size() > 0
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.linkUrl is string
+        && request.resource.data.linkUrl.size() > 0
+        && request.resource.data.endDate is timestamp
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status is string;
+
+      allow update, delete: if isOwner();
+    }
+
+    // Career (Vacant + Wanted)
+    match /job_vacancies/{postId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.type in ['vacant', 'wanted'];
+
+      allow update, delete: if isOwner();
+    }
+
+    // Souq
+    match /souq_items/{itemId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.souqName is string
+        && request.resource.data.souqName.size() > 0
+        && request.resource.data.itemType is string
+        && request.resource.data.details is string
+        && request.resource.data.status is string
+        && request.resource.data.contactDetails is string
+        && (!('posterUrls' in request.resource.data)
+            || (request.resource.data.posterUrls is list
+                && request.resource.data.posterUrls.size() <= 3));
+
+      allow update, delete: if isOwner();
+    }
+
+    // Media
+    match /media/{mediaId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.createdBy == request.auth.uid
+        && (
+          // Legacy single-type docs
+          (
+            request.resource.data.type is string
+            && request.resource.data.type in ['photo', 'video', 'link']
+            && request.resource.data.mediaUrl is string
+            && request.resource.data.mediaUrl.size() > 0
+          )
+          // New bundled docs (single id can contain photo+video+link)
+          ||
+          (
+            (
+              ('photoUrl' in request.resource.data)
+              || ('videoUrl' in request.resource.data)
+              || ('linkUrl' in request.resource.data)
+            )
+            && (
+              (!('description' in request.resource.data)
+                || (request.resource.data.description is string))
+              && (!('photoUrl' in request.resource.data)
+                || (request.resource.data.photoUrl is string
+                    && request.resource.data.photoUrl.size() > 0))
+              && (!('videoUrl' in request.resource.data)
+                || (request.resource.data.videoUrl is string
+                    && request.resource.data.videoUrl.size() > 0))
+              && (!('linkUrl' in request.resource.data)
+                || (request.resource.data.linkUrl is string
+                    && request.resource.data.linkUrl.size() > 0))
+            )
+          )
+        );
+
+      allow update, delete: if isOwner();
+    }
+
+    // Partners
+    match /partners/{partnerId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.imageUrl is string
+        && request.resource.data.imageUrl.size() > 0;
+
+      allow update, delete: if isOwner();
+    }
+
+    // Privileges (Partner offers)
+    match /privileges/{privilegeId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.company is string
+        && request.resource.data.company.size() > 0
+        && request.resource.data.offer is string
+        && request.resource.data.offer.size() > 0
+        && request.resource.data.logoUrl is string
+        && request.resource.data.logoUrl.size() > 0
+        && (!('location' in request.resource.data)
+          || (request.resource.data.location is string));
+
+      allow update, delete: if isOwner();
+    }
+  }
+}

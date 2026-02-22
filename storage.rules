@@ -1,0 +1,90 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // User profile images
+    match /users/{uid}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Batches logos
+    match /batches/{batchId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    match /batch_logos/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    // Event posters
+    match /events/{eventId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    // Service logos
+    match /services/{serviceId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    // Career posters
+    match /job_vacancies/{postId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    // Excom member photos
+    match /excom/{yearRange}/members/{memberId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    // Souq images (logo, posters, optional image)
+    match /souq/items/{itemId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    match /souq/items/{itemId}/posters/{posterFile} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    // Media photos and videos
+    match /media/photos/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    match /media/videos/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    // Media bundled (single doc id)
+    match /media/{mediaId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    // Partners logos
+    match /partners/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+
+    // Privileges logos
+    match /privileges/{fileName} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
+  }
+}

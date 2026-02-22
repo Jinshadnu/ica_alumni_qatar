@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "300446084778",
+    "project_id": "ica-alumni-qatar-f56a3",
+    "storage_bucket": "ica-alumni-qatar-f56a3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:300446084778:android:5c8c336b9b81c0baf0ead3",
+        "android_client_info": {
+          "package_name": "com.example.ica_alumni_qatar"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAy50FPmZSW-Oenc6YZZkg5DxN_v3DfQdM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
